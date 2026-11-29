@@ -9,6 +9,7 @@ const Video = require("./models/Video");
 const Project = require("./models/Project");
 const InstagramPost = require("./models/InstagramPost");
 const GalleryImage = require("./models/GalleryImage");
+const Testimonial = require("./models/Testimonial");
 const nodemailer = require("nodemailer");
 const streamifier = require("streamifier");
 
@@ -353,6 +354,75 @@ app.delete("/api/instagram-posts/:id", async (req, res) => {
     const deleted = await InstagramPost.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Post not found" });
     res.json({ message: "Post deleted successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// ================= TESTIMONIALS =================
+app.get("/api/testimonials", async (req, res) => {
+  try {
+    const items = await Testimonial.find().sort({ createdAt: 1 });
+    res.json(items);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.post("/api/testimonials", upload.single("image"), async (req, res) => {
+  try {
+    const { name, title, quote } = req.body;
+    if (!name || !title || !quote) {
+      return res.status(400).json({ error: "name, title and quote are required" });
+    }
+    let image = "";
+    if (req.file) {
+      const uploaded = await uploadBufferToCloudinary(
+        req.file.buffer,
+        "portfolio_testimonials",
+      );
+      image = uploaded.secure_url;
+    }
+    const saved = await new Testimonial({ name, title, quote, image }).save();
+    res.json(saved);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.put("/api/testimonials/:id", upload.single("image"), async (req, res) => {
+  try {
+    const { name, title, quote } = req.body;
+    const update = {};
+    if (name) update.name = name;
+    if (title) update.title = title;
+    if (quote) update.quote = quote;
+    if (req.file) {
+      const uploaded = await uploadBufferToCloudinary(
+        req.file.buffer,
+        "portfolio_testimonials",
+      );
+      update.image = uploaded.secure_url;
+    }
+    const updated = await Testimonial.findByIdAndUpdate(req.params.id, update, {
+      new: true,
+    });
+    if (!updated) return res.status(404).json({ error: "Testimonial not found" });
+    res.json(updated);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.delete("/api/testimonials/:id", async (req, res) => {
+  try {
+    const deleted = await Testimonial.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ error: "Testimonial not found" });
+    res.json({ message: "Testimonial deleted successfully" });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Server error" });
