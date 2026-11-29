@@ -36,10 +36,33 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("✅ MongoDB connected"))
-  .catch((err) => console.error(err));
+// Serverless-friendly connection: connect on demand, reuse a live connection
+// across warm invocations, and reconnect if it dropped while the function was
+// frozen. Fails fast (instead of queries buffering for 10s) with the real error.
+let dbPromise = null;
+const connectDB = () => {
+  const state = mongoose.connection.readyState;
+  if (state === 1) return Promise.resolve();
+  if (state === 2 && dbPromise) return dbPromise;
+  dbPromise = mongoose
+    .connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 8000 })
+    .then(() => console.log("✅ MongoDB connected"))
+    .catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
+  return dbPromise;
+};
+
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error("MongoDB connection failed:", err.message);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
 
 // ================= helper: Cloudinary stream upload =================
 const uploadBufferToCloudinary = (buffer, folder) =>
