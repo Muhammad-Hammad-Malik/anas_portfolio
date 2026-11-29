@@ -10,6 +10,7 @@ const Project = require("./models/Project");
 const InstagramPost = require("./models/InstagramPost");
 const GalleryImage = require("./models/GalleryImage");
 const Testimonial = require("./models/Testimonial");
+const HeroImage = require("./models/HeroImage");
 const nodemailer = require("nodemailer");
 const streamifier = require("streamifier");
 
@@ -423,6 +424,81 @@ app.delete("/api/testimonials/:id", async (req, res) => {
     const deleted = await Testimonial.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Testimonial not found" });
     res.json({ message: "Testimonial deleted successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// ================= HERO SLIDER =================
+const HERO_MAX = 5;
+
+const destroyCloudinaryAsset = (publicId) =>
+  publicId
+    ? cloudinary.uploader.destroy(publicId).catch((e) => console.error(e))
+    : Promise.resolve();
+
+app.get("/api/hero", async (req, res) => {
+  try {
+    const images = await HeroImage.find().sort({ createdAt: 1 }).limit(HERO_MAX);
+    res.json(images);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.post("/api/hero", upload.single("image"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No file" });
+    const count = await HeroImage.countDocuments();
+    if (count >= HERO_MAX) {
+      return res.status(400).json({
+        error: `Hero slider full (max ${HERO_MAX}). Delete one to add another.`,
+      });
+    }
+    const uploaded = await uploadBufferToCloudinary(
+      req.file.buffer,
+      "portfolio_hero",
+    );
+    const saved = await new HeroImage({
+      url: uploaded.secure_url,
+      publicId: uploaded.public_id,
+    }).save();
+    res.json(saved);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.put("/api/hero/:id", upload.single("image"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No file" });
+    const existing = await HeroImage.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: "Image not found" });
+    const uploaded = await uploadBufferToCloudinary(
+      req.file.buffer,
+      "portfolio_hero",
+    );
+    const oldPublicId = existing.publicId;
+    existing.url = uploaded.secure_url;
+    existing.publicId = uploaded.public_id;
+    const saved = await existing.save();
+    await destroyCloudinaryAsset(oldPublicId);
+    res.json(saved);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.delete("/api/hero/:id", async (req, res) => {
+  try {
+    const deleted = await HeroImage.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ error: "Image not found" });
+    await destroyCloudinaryAsset(deleted.publicId);
+    res.json({ message: "Image deleted successfully" });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Server error" });
