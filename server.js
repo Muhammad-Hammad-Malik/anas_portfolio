@@ -11,6 +11,7 @@ const InstagramPost = require("./models/InstagramPost");
 const GalleryImage = require("./models/GalleryImage");
 const Testimonial = require("./models/Testimonial");
 const HeroImage = require("./models/HeroImage");
+const About = require("./models/About");
 const nodemailer = require("nodemailer");
 const streamifier = require("streamifier");
 
@@ -499,6 +500,54 @@ app.delete("/api/hero/:id", async (req, res) => {
     if (!deleted) return res.status(404).json({ error: "Image not found" });
     await destroyCloudinaryAsset(deleted.publicId);
     res.json({ message: "Image deleted successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// ================= ABOUT =================
+const cleanList = (arr) =>
+  (Array.isArray(arr) ? arr : [])
+    .map((x) => (typeof x === "string" ? x.trim() : ""))
+    .filter(Boolean);
+
+// Returns null when nothing has been saved yet so the site can use its defaults.
+app.get("/api/about", async (req, res) => {
+  try {
+    const about = await About.findOne();
+    res.json(about);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.put("/api/about", async (req, res) => {
+  try {
+    const { bio, education = {}, focusAreas, affiliations, languages } = req.body;
+    const update = {
+      bio: typeof bio === "string" ? bio.trim() : "",
+      education: {
+        institution: String(education.institution || "").trim(),
+        degrees: cleanList(education.degrees),
+        years: String(education.years || "").trim(),
+      },
+      focusAreas: cleanList(focusAreas),
+      affiliations: (Array.isArray(affiliations) ? affiliations : [])
+        .map((a) => ({
+          role: String(a?.role || "").trim(),
+          organization: String(a?.organization || "").trim(),
+        }))
+        .filter((a) => a.role),
+      languages: cleanList(languages),
+    };
+    const saved = await About.findOneAndUpdate({}, update, {
+      new: true,
+      upsert: true,
+      setDefaultsOnInsert: true,
+    });
+    res.json(saved);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Server error" });
